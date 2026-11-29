@@ -1,6 +1,6 @@
 ---
 name: plan-first-tdd-change
-description: "Deliver any feature, change or bug fix the disciplined way: fresh branch from main in every affected repo, a deep written plan that follows the existing code's rules, an assumptions list the user must accept before any code, failing tests first, then the smallest implementation that makes only those tests pass, with no unrelated lines changed. Works in Claude Code, OpenAI Codex and GitHub Copilot. Use when the user asks to plan and implement a feature or fix, asks for test-first / TDD work, says 'do not change extra code', or asks for a plan plus assumptions before implementation."
+description: "Deliver any feature, change or bug fix the disciplined way: fresh branch from main in every affected repo, a deep written plan that follows the existing code's rules, an assumptions list the user must accept before any code, failing tests first, then the smallest implementation that makes only those tests pass, with no unrelated lines changed, and a final critical cleanup that clears the worktrees, branches, plan files and chat/agent memory the task used once everything is merged to main. Works in Claude Code, OpenAI Codex and GitHub Copilot. Use when the user asks to plan and implement a feature or fix, asks for test-first / TDD work, says 'do not change extra code', or asks for a plan plus assumptions before implementation."
 argument-hint: "[feature or issue description] [branch name]"
 ---
 
@@ -9,6 +9,7 @@ argument-hint: "[feature or issue description] [branch name]"
 A gated workflow. Each gate needs its output on disk before the next starts.
 **Never skip Gate 3 (assumptions approval).** No product code, test code or
 migration is written before the user approves the assumptions.
+**Never skip Gate 8 (memory cleanup)** once the work is merged to main.
 
 ## Gate 0: Branches
 
@@ -21,6 +22,10 @@ migration is written before the user approves the assumptions.
    Branch names cannot contain spaces: turn "broadcast re-implementation" into
    `broadcast-re-implementation`. Use the same name in every repo.
 4. Do not push, open PRs or deploy unless the user asks.
+5. Keep a **cleanup ledger** (`CLEANUP_LEDGER.md` in the planning folder):
+   every worktree, branch, scratch/plan/log file and memory note this task
+   creates is appended the moment it is created. Gate 8 deletes only what
+   is in this ledger.
 
 ## Gate 1: Learn the rules of the existing code
 
@@ -116,6 +121,46 @@ is fine). Then stop and wait.
 Short report: branches, files changed per repo, tests added (failed before →
 pass after), existing tests run, anything not verified (device, staging,
 real push), and remaining open questions. Do not claim more than was run.
+
+## Gate 8: CRITICAL final step: clear the memory this task used
+
+Runs only after **everything is merged to main** (the user merged it, or
+asked you to). This is the last step; the task is not finished without it.
+
+1. **Prove the merge first.** In every repo: `git fetch origin`, then
+   `git branch -r --merged origin/main` must list the task branch (or, for
+   squash merges, the PR shows as merged). If any branch is not merged,
+   has unpushed commits, or the worktree has uncommitted changes: stop,
+   report it, and clear nothing for that repo.
+2. **Show the clear list, then wait for one yes.** From `CLEANUP_LEDGER.md`
+   list exactly what will be removed: worktrees, local task branches (and
+   remote branches only if the user wants them gone), `PLAN.md`,
+   `TEST_LOG.md`, the ledger itself, scratch files, and task memory notes.
+   Never include anything not in the ledger and never the user's general
+   or global memory (`CLAUDE.md`, `AGENTS.md`, `MEMORY.md` entries that
+   predate the task, other projects).
+3. **Clear the worktrees and branches.** For each ledger worktree:
+   `git worktree remove <path>` (no `--force`; if it refuses, report why),
+   then `git worktree prune`, then `git branch -d <branch>` (lowercase `-d`
+   so git itself refuses unmerged work). Return the main checkout to
+   `main` and fast-forward it: `git checkout main && git merge --ff-only origin/main`.
+   For a bulk or older sweep, hand off to the `worktree-cleanup` skill.
+4. **Clear the files.** Delete the ledger's plan/log/scratch files and
+   remove the task's temp folders in the host's scratch directory.
+5. **Clear the memory and chat.** Remove only the memory notes this task
+   saved (and their line in the memory index), then reset the conversation
+   so nothing of this task carries into the next one:
+
+| Host | Task memory to remove | Reset the chat |
+|---|---|---|
+| Claude Code | task notes in `~/.claude/projects/<project>/memory/` + their `MEMORY.md` lines; session task list | tell the user to run `/clear` (or start a new session); archive the finished session |
+| OpenAI Codex | task notes the run saved under `~/.codex/memories/` (if used) and its plan/todo state | tell the user to run `/new` (or `/clear`) |
+| GitHub Copilot | task notes in `.github/copilot-instructions.md` or repo memory that this task added (only those lines) | tell the user to run `/clear` or open a new chat |
+
+6. **Report in two lines:** what was removed (counts and paths), and what
+   was deliberately kept and why. If anything could not be cleared, say so;
+   do not claim a clean state you did not verify (`git worktree list`,
+   `git branch`, and a listing of the memory folder after the cleanup).
 
 ## Host notes
 
